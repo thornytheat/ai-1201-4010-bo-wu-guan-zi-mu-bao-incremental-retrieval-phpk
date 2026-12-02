@@ -23,5 +23,7 @@
 | TRAP-23 | 临时限制结束时刻 | 相邻窗口被重复禁用 | 使用半开窗口 | `src/captionshelf/usage_rights/contracts.py` | `tests/test_usage_rights.py::TestGate::test_half_open_control_window` |
 | TRAP-19 | 全局和单记录限制同时命中 | 规则顺序改变处理结果 | 统一按阶段过滤并对结果归因 | `src/captionshelf/usage_rights/service.py` | `tests/test_usage_rights.py::TestGate::test_overlapping_rules_are_order_independent` |
 | TRAP-53 | 长短和空查询混合批请求 | 候选统计相互影响 | 独立计算候选和排序证据 | `src/captionshelf/playback_inventory/service.py` | `tests/test_playback_inventory.py::TestWorkflow::test_online_and_separate_batch_agree` |
+| TRAP-61 | 批查装配期间后台发布或撤回 | 整单混用前后两套目录或发出刚撤条目 | 以检索时点快照整单重检，落库事务内校验版本一致 | `src/captionshelf/engine.py` | `tests/test_playback_inventory.py::TestBatchRelease::test_concurrent_release_is_rechecked_not_mixed` |
+| TRAP-62 | 普通账号批查携带往期时点 | 部分行已留档才整单退回 | 逐行授权预检先于任何检索与留档 | `src/captionshelf/engine.py` | `tests/test_playback_inventory.py::TestBatchRelease::test_reader_overstep_returns_whole_order_without_records` |
 
 运营员可使用 inspect 查看切换前后的诊断。人工处理、禁售和权限缺失由服务使用同一套查询链路产生。

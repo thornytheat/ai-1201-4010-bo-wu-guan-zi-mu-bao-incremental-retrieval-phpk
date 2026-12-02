@@ -54,6 +54,18 @@ class TestHttpAndPersistence(CaseData):
         self.assertIn('only operators',reader[1]['error'])
         self.assertEqual(self.request_http(endpoint,ENDPOINT,bad)[0],200)
 
+    def test_batch_overstep_returns_whole_order_without_records(self):
+        service = self.start()
+        historical = self.request | {'at':self.demo['clock']-600}
+        body = [self.request,historical]
+        reader = self.request_http(service,ENDPOINT+'/batch',body,key='field-reader-local')
+        self.assertEqual(reader[0],400)
+        with self.desk.store.connect() as db:
+            self.assertEqual(db.execute('SELECT COUNT(*) FROM receipts').fetchone()[0],0)
+        operator = self.request_http(service,ENDPOINT+'/batch',body)
+        self.assertEqual(operator[0],200)
+        self.assertEqual(operator[1]['reconciliation']['accepted'],2)
+
     def test_sqlite_allows_only_one_expected_cursor_writer(self):
         with self.desk.store.connect() as connection:
             self.assertEqual(connection.execute('PRAGMA journal_mode').fetchone()[0],'wal')

@@ -92,12 +92,16 @@ class RightsRegister:
             return generation, digest, data
         return self._write(expected, at, 'restore', restore)
 
+    @staticmethod
+    def _selection(db, as_of):
+        return db.execute('SELECT cursor,edition FROM activations WHERE at<=? ORDER BY at DESC,cursor DESC LIMIT 1',
+                          (as_of,)).fetchone()
+
     def frame(self, as_of):
         with self.connect() as db:
             db.execute('BEGIN')
             active = self.latest(db)
-            selection = db.execute('SELECT cursor,edition FROM activations WHERE at<=? ORDER BY at DESC,cursor DESC LIMIT 1',
-                                   (as_of,)).fetchone()
+            selection = self._selection(db, as_of)
             if selection is None:
                 return SubtitleView(CaptionRevision(0, 0, fingerprint({})), {}), active[0] if active else 0
             version, digest, data, _ = self._edition(db, selection[1])
@@ -145,3 +149,27 @@ class RightsRegister:
                           (excluded.cursor = conversations.cursor AND excluded.turn > conversations.turn)''',
                            (actor, session, subtitle_release.cursor, turn, visibility, anchor))
         return json.loads(payload)
+
+    def record_batch(self, actor, entries, expected):
+        # A shift batch lands atomically: the guarded as-of snapshots are re-checked
+        # inside the write transaction, so one order can never mix two catalogues
+        # and a concurrent publication sends the order back to retrieval instead
+        # of letting it issue just-withdrawn entries.
+        with self.connect() as db:
+            db.execute('BEGIN IMMEDIATE')
+            for as_of, cursor in expected.items():
+                selection = self._selection(db, as_of)
+                current = selection[0] if selection else 0
+                if current != cursor:
+                    raise RevisionConflict(f'catalogue view at {as_of} moved from cursor {cursor} to {current}')
+            replies = []
+            for request, subtitle_release, reply in entries:
+                existing = db.execute('SELECT body FROM receipts WHERE actor=? AND request=? AND cursor=?',
+                                      (actor, request, subtitle_release.cursor)).fetchone()
+                if existing:
+                    replies.append(json.loads(existing[0]))
+                    continue
+                payload = canonical(reply)
+                db.execute('INSERT INTO receipts VALUES (?,?,?,?)', (actor, request, subtitle_release.cursor, payload))
+                replies.append(json.loads(payload))
+            return replies
